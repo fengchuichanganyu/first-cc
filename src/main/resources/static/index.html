@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>番茄钟</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+        }
+        .container {
+            text-align: center; padding: 40px; border-radius: 20px;
+            background: #fff; box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            width: 400px;
+        }
+        .state-badge {
+            display: inline-block; padding: 6px 24px; border-radius: 20px;
+            color: #fff; font-size: 18px; font-weight: bold; margin-bottom: 20px;
+            transition: background-color 0.3s;
+        }
+        .state-WORK { background: #E74C3C; }
+        .state-SHORT_BREAK { background: #27AE60; }
+        .state-LONG_BREAK { background: #2980B9; }
+        .timer {
+            font-size: 88px; font-weight: bold; color: #333;
+            font-family: 'Consolas', 'Courier New', monospace;
+            margin: 20px 0; letter-spacing: 4px;
+        }
+        .progress-bar {
+            width: 100%; height: 10px; background: #eee; border-radius: 5px;
+            margin: 15px 0; overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%; border-radius: 5px; transition: width 1s linear, background-color 0.3s;
+        }
+        .pomodoros { font-size: 20px; margin: 15px 0; min-height: 30px; }
+        .buttons { display: flex; gap: 12px; justify-content: center; margin-top: 25px; }
+        button {
+            padding: 12px 28px; border: none; border-radius: 10px;
+            font-size: 16px; font-weight: bold; cursor: pointer;
+            transition: all 0.2s; color: #fff;
+        }
+        button:active { transform: scale(0.95); }
+        .btn-start  { background: #27AE60; }
+        .btn-pause  { background: #F39C12; }
+        .btn-reset  { background: #7F8C8D; }
+        .btn-skip   { background: #8E44AD; }
+        button:hover { opacity: 0.85; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="state-badge" id="stateBadge">工作中</div>
+        <div class="timer" id="timer">25:00</div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressFill" style="width:100%"></div>
+        </div>
+        <div class="pomodoros" id="pomodoros"></div>
+        <div class="buttons">
+            <button class="btn-start" id="btnStartPause" onclick="toggleStartPause()">开 始</button>
+            <button class="btn-reset" onclick="action('reset')">重 置</button>
+            <button class="btn-skip" onclick="action('skip')">跳 过</button>
+        </div>
+    </div>
+
+    <script>
+        const stateBadge = document.getElementById('stateBadge');
+        const timerEl = document.getElementById('timer');
+        const progressFill = document.getElementById('progressFill');
+        const pomodorosEl = document.getElementById('pomodoros');
+        const btnStartPause = document.getElementById('btnStartPause');
+
+        let currentState = { state: 'WORK', stateLabel: '工作中', remainingSeconds: 1500,
+                             totalSeconds: 1500, completedPomodoros: 0, running: false };
+
+        // ---- SSE 连接 ----
+        const es = new EventSource('/api/timer/stream');
+        es.addEventListener('tick', e => {
+            currentState = JSON.parse(e.data);
+            render();
+        });
+        es.onerror = () => console.log('SSE 重连中...');
+
+        // ---- 动作 ----
+        async function action(cmd) {
+            await fetch('/api/timer/' + cmd, { method: 'POST' });
+        }
+
+        function toggleStartPause() {
+            action(currentState.running ? 'pause' : 'start');
+        }
+
+        // ---- 渲染 ----
+        function render() {
+            const s = currentState;
+            timerEl.textContent = formatTime(s.remainingSeconds);
+            stateBadge.textContent = s.stateLabel;
+            stateBadge.className = 'state-badge state-' + s.state;
+            const pct = (s.remainingSeconds / s.totalSeconds * 100).toFixed(1);
+            progressFill.style.width = pct + '%';
+            const colors = { WORK: '#E74C3C', SHORT_BREAK: '#27AE60', LONG_BREAK: '#2980B9' };
+            progressFill.style.background = colors[s.state] || '#E74C3C';
+            pomodorosEl.textContent = s.completedPomodoros > 0
+                ? '🍅'.repeat(Math.min(s.completedPomodoros, 20)) + ' ×' + s.completedPomodoros : '';
+            btnStartPause.textContent = s.running ? '暂 停' : '开 始';
+            btnStartPause.className = s.running ? 'btn-pause' : 'btn-start';
+        }
+
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60), s = sec % 60;
+            return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+        }
+    </script>
+</body>
+</html>
